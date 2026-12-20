@@ -1,0 +1,16 @@
+# 1) Token (credencial guardada en n8n, nunca en el flujo exportado)
+POST https://crm.ejemplo.es/Api/access_token
+{ "grant_type": "client_credentials",
+  "client_id": "ID_CLIENTE_API", "client_secret": "SECRETO" }
+
+# 2) Buscar contacto por teléfono
+GET https://crm.ejemplo.es/Api/V8/module/Contacts
+    ?filter[phone_mobile][eq]=+34600111222
+Authorization: Bearer {{ $json.access_token }}
+
+# 3) Crear llamada tras una conversación telefónica
+POST https://crm.ejemplo.es/Api/V8/module
+{ "data": { "type": "Calls", "attributes": {
+    "name": "Llamada IA - resumen pendiente",
+    "direction": "Inbound", "status": "Held",
+    "description": "Transcripcion y resumen del flujo 04" } } }

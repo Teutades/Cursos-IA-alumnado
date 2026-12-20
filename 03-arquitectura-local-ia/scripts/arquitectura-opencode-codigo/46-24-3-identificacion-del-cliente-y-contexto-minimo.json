@@ -1,0 +1,9 @@
+{
+  "cliente": { "nombre": "Ane", "idioma": "es", "trato": "tú",
+               "segmento": "habitual", "identidad_verificada": true },
+  "pendiente": { "cita": "martes 10:30", "caso_abierto": null },
+  "ultima_interaccion": "Preguntó por el pedido del martes; quedó en recogerlo.",
+  "consentimientos": { "whatsapp": true, "marketing": false },
+  "nivel_autonomia_max": 2,
+  "canal": "whatsapp"
+}

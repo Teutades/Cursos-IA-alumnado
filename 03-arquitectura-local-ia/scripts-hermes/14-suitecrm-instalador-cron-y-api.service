@@ -1,0 +1,12 @@
+# /etc/systemd/system/suitecrm-messenger.service
+[Unit]
+Description=SuiteCRM Messenger worker
+After=network.target mariadb.service
+[Service]
+User=www-data
+WorkingDirectory=/var/www/suitecrm
+ExecStart=/usr/bin/php bin/console messenger:consume async --time-limit=3600
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target

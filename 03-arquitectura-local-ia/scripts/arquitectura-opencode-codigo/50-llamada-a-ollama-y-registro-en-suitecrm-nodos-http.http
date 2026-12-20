@@ -1,0 +1,13 @@
+# POST http://127.0.0.1:11434/api/chat   (solo loopback, cap. 9)
+{ "model": "atencion-es", "stream": false, "format": "json",
+  "options": { "temperature": 0.3, "num_ctx": 4096 },
+  "messages": [
+    { "role": "system", "content": "<prompt del 24.4>" },
+    { "role": "user", "content": "CONTEXTO: {...} MENSAJE: {...}" } ] }
+
+# Registrar cada conversación (API V8, token del cap. 17.2)
+POST https://crm.ejemplo.es/Api/V8/module
+{ "data": { "type": "Notes", "attributes": {
+  "name": "IA whatsapp - consultar_pedido",
+  "description": "Resumen, acción ejecutada y confianza: 0.92",
+  "parent_type": "Contacts", "parent_id": "ID_CONTACTO" } } }

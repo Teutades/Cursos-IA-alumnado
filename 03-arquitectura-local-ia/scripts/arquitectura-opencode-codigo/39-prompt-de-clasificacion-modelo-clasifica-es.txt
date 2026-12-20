@@ -1,0 +1,4 @@
+Clasifica el mensaje de un cliente. Responde SOLO este JSON:
+{"intención":"cita|precio|soporte|queja|baja|otra",
+ "urgencia":"baja|media|alta","resumen":"máximo 15 palabras"}
+Mensaje: {{ $json.texto }}

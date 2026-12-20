@@ -1,0 +1,10 @@
+{
+  "idempotency_key": "telefono:+34600111222:2026-12-18T10:31:00Z",
+  "canal": "teléfono | web | whatsapp | sms | correo | red_social",
+  "tipo": "mensaje | llamada | formulario | baja",
+  "remitente": { "telefono": "+34600111222", "email": null, "nombre": null },
+  "texto": "Quiero cambiar mi cita del martes",
+  "recibido_en": "2026-12-18T10:31:00Z",
+  "consentimiento": { "marketing": false, "grabación": true },
+  "crudo": { }
+}
