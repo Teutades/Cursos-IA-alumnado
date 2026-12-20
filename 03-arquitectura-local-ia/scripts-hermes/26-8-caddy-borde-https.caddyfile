@@ -1,0 +1,22 @@
+# /etc/caddy/Caddyfile
+{
+  email admin@ejemplo.es
+}
+crm.ejemplo.es {
+  reverse_proxy 127.0.0.1:8080
+  header Strict-Transport-Security "max-age=31536000"
+}
+hooks.ejemplo.es {
+  @webhooks path /webhook/* /webhook-test/*
+  handle @webhooks {
+    reverse_proxy 127.0.0.1:5678
+  }
+  respond "No encontrado" 404
+}
+n8n.ejemplo.es {
+  # Opcional: limita el editor a tu IP/VPN
+  # @permitidos remote_ip 203.0.113.10/32
+  # handle @permitidos { reverse_proxy 127.0.0.1:5678 }
+  reverse_proxy 127.0.0.1:5678
+  header Strict-Transport-Security "max-age=31536000"
+}

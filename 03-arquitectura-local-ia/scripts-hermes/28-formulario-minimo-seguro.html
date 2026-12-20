@@ -1,0 +1,22 @@
+<form id="lead" method="post">
+  <input name="nombre" required maxlength="120">
+  <input name="telefono" required inputmode="tel">
+  <input name="email" type="email">
+  <textarea name="mensaje" maxlength="2000"></textarea>
+  <label><input type="checkbox" name="consent_whatsapp">
+    Acepto recibir mensajes de EJEMPLO por WhatsApp.</label>
+  <input name="empresa_web" tabindex="-1" autocomplete="off"
+         style="position:absolute;left:-9999px">
+  <button>Enviar</button>
+</form>
+<script>
+document.querySelector('#lead').addEventListener('submit', async e => {
+  e.preventDefault();
+  const datos = Object.fromEntries(new FormData(e.target));
+  datos.origen = location.href;
+  const r = await fetch('https://hooks.ejemplo.es/webhook/lead-web', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(datos)});
+  alert(r.ok ? 'Recibido. Te contactamos pronto.' : 'Error, inténtalo de nuevo.');
+});
+</script>

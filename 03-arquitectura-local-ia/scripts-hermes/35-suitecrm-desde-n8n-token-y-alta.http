@@ -1,0 +1,5 @@
+// 2) Buscar antes de crear: por teléfono o correo
+GET https://crm.ejemplo.es/Api/V8/module/Leads
+  ?filter[phone_mobile][eq]={{ $json.contacto.telefono_e164 }}
+Authorization: Bearer {{ $json.access_token }}
+Accept: application/vnd.api+json

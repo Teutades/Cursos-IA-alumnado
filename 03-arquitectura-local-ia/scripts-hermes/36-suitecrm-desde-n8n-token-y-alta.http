@@ -1,0 +1,16 @@
+// 3) Crear lead solo si la búsqueda viene vacía
+POST https://crm.ejemplo.es/Api/V8/module
+Authorization: Bearer {{ $json.access_token }}
+Content-Type: application/vnd.api+json
+{
+  "data": {
+    "type": "Leads",
+    "attributes": {
+      "first_name": "{{ $json.contacto.nombre }}",
+      "phone_mobile": "{{ $json.contacto.telefono_e164 }}",
+      "email1": "{{ $json.contacto.email }}",
+      "lead_source": "{{ $json.canal }}",
+      "description": "{{ $json.mensaje.texto }}"
+    }
+  }
+}

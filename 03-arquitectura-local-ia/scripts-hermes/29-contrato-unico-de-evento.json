@@ -1,0 +1,18 @@
+{
+  "idempotency_key": "whatsapp:wamid.HBg...",
+  "canal": "whatsapp | sms | web | email | facebook | instagram",
+  "externo_id": "id del proveedor",
+  "recibido_en": "2026-12-18T22:55:00+01:00",
+  "contacto": {
+    "nombre": "Nombre",
+    "telefono_e164": "+34600000000",
+    "email": "persona@ejemplo.es",
+    "social_id": null
+  },
+  "mensaje": { "texto": "...", "tipo": "texto", "adjuntos": [] },
+  "consentimiento": {
+    "whatsapp": true, "sms": false, "email": true,
+    "texto_aceptado": "...", "origen": "formulario-web"
+  },
+  "metadatos": { "campana": "navidad", "url": "https://..." }
+}
