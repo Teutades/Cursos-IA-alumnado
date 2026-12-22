@@ -18,8 +18,15 @@
 # =============================================================================
 set -Eeuo pipefail
 
+# PATH completo de root, pase lo que pase con la sesión que nos lanza:
+# con "su" a secas (sin "-") se hereda el PATH de usuario normal, sin
+# /usr/sbin, y comandos como ufw, a2enmod, usermod o sysctl no se
+# encuentran aunque estén instalados (fallo real v1.2.0 en Debian 13:
+# "ufw: orden no encontrada" con ufw ya instalado por paquetes base).
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
+
 # ---------------------------------------------------------------- constantes
-readonly VERSION_INSTALADOR="1.2.0"
+readonly VERSION_INSTALADOR="1.2.1"
 readonly DIR_ESTADO="/etc/ia-local"
 readonly F_ESTADO="${DIR_ESTADO}/estado.env"
 readonly F_SECRETOS="${DIR_ESTADO}/secretos.env"
@@ -618,7 +625,26 @@ esperar_http() {
 instalar_base() {
   log "Instalando paquetes base…"
   apt_actualizar || morir "apt-get update falló: revisa los repositorios de ${DISTRO_ID} ${DISTRO_VERSION}."
-  apt_instalar ca-certificates curl gnupg openssl unzip python3 iproute2 ufw cron tzdata
+  # Todo lo que el script (y los instaladores oficiales que invoca)
+  # asume presente en una instalación mínima de Debian/Ubuntu:
+  #  · sudo: un Debian mínimo puede no traerlo y se usa "sudo -u
+  #    www-data" para el instalador CLI de SuiteCRM.
+  #  · zstd: el instalador oficial de Ollama extrae un .tar.zst y se
+  #    detiene si falta el binario zstd.
+  #  · git/wget/gzip/hostname/procps: OpenCode, repo de MariaDB,
+  #    copias y detección; baratos y presentes en todas las distros
+  #    soportadas (main). El resto (awk/sed/grep/tar/coreutils/
+  #    util-linux/passwd/systemd) es esencial en Debian y Ubuntu.
+  apt_instalar ca-certificates curl wget gnupg openssl unzip python3 \
+    iproute2 ufw cron tzdata sudo zstd git gzip hostname procps
+  # Verificación dura: si apt "instaló" pero el binario no aparece
+  # (PATH, repo incompleto…), morir aquí con mensaje claro y no a
+  # mitad de la instalación con un "orden no encontrada".
+  local comando
+  for comando in curl python3 ip ufw sudo zstd unzip openssl; do
+    command -v "${comando}" >/dev/null 2>&1 || \
+      morir "Falta el comando ${comando} tras instalar los paquetes base. Revisa los repositorios de ${DISTRO_ID} ${DISTRO_VERSION} e instálalo a mano (apt-get install ${comando}) y re-ejecuta."
+  done
   timedatectl set-timezone "${ZONA_HORARIA}" 2>/dev/null || \
     ln -sf "/usr/share/zoneinfo/${ZONA_HORARIA}" /etc/localtime
   ok "Base lista, zona horaria ${ZONA_HORARIA}"
@@ -1535,6 +1561,14 @@ configurar_cortafuegos() {
     return 0
   fi
   log "Configurando ufw (solo LAN y Tailscale; Ollama cerrado a la LAN)…"
+  # ufw viene en los paquetes base, pero si falta (repo caído,
+  # instalación parcial anterior) se instala aquí antes de usarlo.
+  if ! command -v ufw >/dev/null 2>&1; then
+    aviso "ufw no está instalado: lo instalo antes de configurar el cortafuegos."
+    apt_actualizar || morir "apt-get update falló y ufw no está instalado: no puedo configurar el cortafuegos. Instala ufw a mano o re-ejecuta con --sin-cortafuegos."
+    apt_instalar ufw || morir "No pude instalar ufw. Instálalo a mano (apt-get install ufw) o re-ejecuta con --sin-cortafuegos."
+    command -v ufw >/dev/null 2>&1 || morir "ufw sigue sin aparecer tras instalarlo (¿PATH?). Revisa /usr/sbin/ufw."
+  fi
   ufw default deny incoming >/dev/null
   ufw default allow outgoing >/dev/null
   local puerto
@@ -1571,6 +1605,7 @@ instalar_actualizador_ip() {
   log "Instalando actualizador de IP (arranque + cada 5 min)…"
   cat > /usr/local/sbin/ia-local-actualizar-ip.sh <<'EOS'
 #!/usr/bin/env bash
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 # Re-detecta IP LAN, subred y Tailscale; si cambiaron, regenera el
 # compose de n8n y SOLO si compose up + healthcheck pasan actualiza
 # site_url de SuiteCRM, reglas ufw de subred, estado y credenciales.
@@ -1760,6 +1795,7 @@ instalar_copias() {
   log "Instalando copia diaria con rotación de 7 días…"
   cat > /usr/local/sbin/ia-local-copia.sh <<'EOS'
 #!/usr/bin/env bash
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 set -Eeuo pipefail
 # Las copias llevan secretos (config) y datos: solo root.
 umask 077
@@ -1946,6 +1982,12 @@ principal() {
     return 0
   fi
   detectar_sistema
+  # Todo el stack son servicios systemd: sin systemd como PID 1
+  # (contenedor, WSL sin systemd, init alternativo) no hay nada que
+  # hacer; mejor decirlo ahora que morir en el primer systemctl.
+  if [[ ! -d /run/systemd/system ]] || ! command -v systemctl >/dev/null 2>&1; then
+    morir "No detecto systemd en marcha (/run/systemd/system). Este instalador necesita Debian/Ubuntu con systemd como PID 1; en contenedor o WSL activa systemd primero."
+  fi
   detectar_usuario_objetivo
   instalar_base
   detectar_red

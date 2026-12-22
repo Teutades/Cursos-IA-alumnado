@@ -1,11 +1,35 @@
 # Instalador IA local — SuiteCRM + n8n + OpenCode + Ollama + Tailscale
 
-**Versión 1.2.0** (22/12/2026). Un solo script, `instalar-ia-local.sh`,
+**Versión 1.2.1** (22/12/2026). Un solo script, `instalar-ia-local.sh`,
 que deja un servidor Debian/Ubuntu con la arquitectura local funcionando
 y accesible desde la red por IP, sin dominios ni tocar nada a mano. Es
 idempotente: se puede re-ejecutar y no reinstala lo que ya está ni
-cambia las claves ya existentes. La v1.1.0 queda guardada en
-`versiones/` por si quieres volver a ella.
+cambia las claves ya existentes. Las v1.2.0 y v1.1.0 quedan guardadas
+en `versiones/` por si quieres volver a ellas.
+
+## Cambios en v1.2.1
+
+- **Arreglado «ufw: orden no encontrada» en Debian 13** (fallo real
+  probando la v1.2.0): ufw estaba instalado, pero vive en
+  `/usr/sbin/ufw` y, si el script se lanza desde una sesión root sin
+  login (`su` sin guion), el PATH heredado es el de usuario normal,
+  sin `/usr/sbin`. Ahora el script fija al principio un PATH completo
+  de root (`/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`),
+  también en los scripts embebidos de actualizador de IP y copias, así
+  ningún comando de `/usr/sbin` (ufw, a2enmod/a2ensite, usermod,
+  userdel, sysctl…) depende del PATH de quien lo invoca. Como defensa
+  extra, si ufw no estuviera instalado se instala antes de configurar
+  el cortafuegos.
+- **Dependencias de instalación mínima**: los paquetes base añaden
+  `sudo` (un Debian mínimo puede no traerlo y se usa `sudo -u www-data`
+  para SuiteCRM), `zstd` (el instalador oficial de Ollama extrae un
+  `.tar.zst` y se detiene sin él), `wget`, `git`, `gzip`, `hostname` y
+  `procps`. Tras instalarlos se verifica que los comandos clave
+  existen y, si no, el script se detiene ahí con mensaje claro en vez
+  de morir a mitad. También se comprueba al principio que systemd está
+  en marcha, con mensaje claro si no (contenedor, WSL sin systemd).
+- Sin cambios de comportamiento: idempotente y las claves existentes
+  se conservan sin rotar, como en la v1.2.0.
 
 ## Cambios en v1.2.0
 
