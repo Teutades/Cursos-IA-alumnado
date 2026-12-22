@@ -14,6 +14,7 @@ Sistema local que une **SuiteCRM + n8n + Ollama/Qwen** con interacción por rede
 | [scripts-hermes.zip](scripts-hermes.zip) | Los scripts de Hermes empaquetados en un ZIP. |
 | [scripts/](scripts/) | Los 50 bloques de código del manual de OpenCode en archivos separados y en orden: shell, JavaScript de n8n, puente de voz en Python, JSON, prompts y peticiones HTTP. |
 | [scripts-opencode.zip](scripts-opencode.zip) | Los mismos scripts empaquetados en un ZIP. |
+| [instalador-ia-local/](instalador-ia-local/) | **Instalador automático v1.2.0**: un solo script que deja SuiteCRM en castellano + n8n en Docker + OpenCode + Ollama (modelo según hardware) + Tailscale en Debian 11/12/13 y Ubuntu Server 22.04+, pidiendo las claves por terminal. La v1.1.0 queda en `instalador-ia-local/versiones/`. |
 
 ## Avisos antes de ejecutar nada
 
