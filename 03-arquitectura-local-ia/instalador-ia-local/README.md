@@ -1,11 +1,33 @@
 # Instalador IA local — SuiteCRM + n8n + OpenCode + Ollama + Tailscale
 
-**Versión 1.2.1** (22/12/2026). Un solo script, `instalar-ia-local.sh`,
+**Versión 1.2.2** (22/12/2026). Un solo script, `instalar-ia-local.sh`,
 que deja un servidor Debian/Ubuntu con la arquitectura local funcionando
 y accesible desde la red por IP, sin dominios ni tocar nada a mano. Es
 idempotente: se puede re-ejecutar y no reinstala lo que ya está ni
-cambia las claves ya existentes. Las v1.2.0 y v1.1.0 quedan guardadas
+cambia las claves ya existentes. Las v1.2.1, v1.2.0 y v1.1.0 quedan guardadas
 en `versiones/` por si quieres volver a ellas.
+
+## Cambios en v1.2.2
+
+- **Arreglado «n8n no llega a Ollama»** (fallo real en Debian 13,
+  22/12/2026: connect timeout a `host.docker.internal:11434`). Causa:
+  el contenedor n8n no va en el bridge por defecto de Docker
+  (`172.17.0.0/16`); Compose le creaba una red propia
+  (`172.18.0.0/16` en esa máquina) y el tráfico a Ollama venía de esa
+  subred, pero la regla ufw solo permitía la del bridge. Ahora la red
+  de n8n es explícita y con nombre fijo (`ia-n8n-net`, externa en el
+  compose): el script la crea tras instalar Docker —antes que el
+  contenedor, también en la primera instalación—, detecta su subred
+  real con `docker network inspect` y pone la regla ufw de Ollama
+  para esa subred, retirando la provisional del bridge. Tras levantar
+  n8n vuelve a detectar la subred del contenedor ya creado (cubre
+  contenedores de versiones anteriores en la red por defecto de
+  Compose), asegura la regla y comprueba la conexión
+  n8n → Ollama de verdad (`/api/version` desde el contenedor),
+  avisando si no llega. El actualizador de IP regenera el compose con
+  la misma red externa y reasegura red y regla. En re-ejecución el
+  contenedor se recrea sobre `ia-n8n-net` conservando volumen, datos
+  y claves. Sin cambios en el resto del comportamiento.
 
 ## Cambios en v1.2.1
 
@@ -181,8 +203,10 @@ traducción comunitaria aún no la cubre; si ves claves tipo `LBL_…`,
 ejecuta Admin > Repair > Quick Repair and Rebuild.
 
 **Desde n8n**, Ollama está en `http://host.docker.internal:11434`
-(el contenedor llega al host por `host-gateway`, que es la IP del
-bridge de Docker a la que Ollama está atado). SuiteCRM, desde n8n,
+(el contenedor, en su red propia `ia-n8n-net`, llega al host por
+`host-gateway`, que es la IP del bridge de Docker a la que Ollama
+está atado; ufw permite el 11434 desde la subred real de esa red,
+detectada al instalar). SuiteCRM, desde n8n,
 en `http://host.docker.internal/` o por la IP LAN. Ejecuta el script
 con `sudo` desde tu usuario normal: OpenCode no corre como root salvo
 que pases `--permitir-root-opencode`.
@@ -248,9 +272,11 @@ expuesto y otro reclame su cuenta owner; y antes de Docker, para que
 sus reglas queden consistentes). Entrante denegado por defecto; 22
 (SSH), 80, 5678 y 4096 solo desde la subred LAN detectada, desde
 `tailscale0` y —el 22— desde la IP de tu sesión SSH actual, para no
-cortarte el acceso. 11434 (Ollama) solo desde la subred concreta del
-bridge de Docker (no todo `172.16.0.0/12`), y además Ollama escucha
-solo en la IP de ese bridge, no en `0.0.0.0`. El puerto de n8n se ata
+cortarte el acceso. 11434 (Ollama) solo desde la subred real de la red Docker de n8n
+(`ia-n8n-net`, detectada con `docker network inspect`; no todo
+`172.16.0.0/12` ni la subred del bridge, de donde no viene el
+tráfico del contenedor), y además Ollama escucha solo en la IP del
+bridge de Docker, no en `0.0.0.0`. El puerto de n8n se ata
 a la IP LAN (y a la de Tailscale si existe), porque Docker publica
 puertos saltándose ufw: el bind es la barrera real.
 Con `--sin-cortafuegos` no se toca ufw: 80/5678/4096 quedan abiertos a

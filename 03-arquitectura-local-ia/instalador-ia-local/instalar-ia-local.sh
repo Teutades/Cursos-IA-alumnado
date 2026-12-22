@@ -26,7 +26,7 @@ set -Eeuo pipefail
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH:-}"
 
 # ---------------------------------------------------------------- constantes
-readonly VERSION_INSTALADOR="1.2.1"
+readonly VERSION_INSTALADOR="1.2.2"
 readonly DIR_ESTADO="/etc/ia-local"
 readonly F_ESTADO="${DIR_ESTADO}/estado.env"
 readonly F_SECRETOS="${DIR_ESTADO}/secretos.env"
@@ -59,8 +59,16 @@ OPT_CLAVES_ALEATORIAS="${CLAVES_ALEATORIAS:-0}"
 OPT_SIN_CASTELLANO=0
 
 # Red Docker/Ollama (se rellenan al detectar; valores por defecto seguros).
+# OJO: el contenedor n8n NO va en el bridge por defecto: Compose le crea
+# una red propia (p. ej. 172.18.0.0/16) y el tráfico a Ollama viene de
+# ESA subred, no de la del bridge (172.17.0.0/16). Por eso la red de n8n
+# es explícita (ia-n8n-net), se crea antes que el contenedor y su subred
+# real se detecta para la regla ufw (fallo real v1.2.1, 22/12/2026:
+# n8n no llegaba a Ollama por permitir solo la subred del bridge).
 SUBRED_DOCKER="172.17.0.0/16"
 IP_BRIDGE_DOCKER=""
+readonly RED_N8N="ia-n8n-net"
+SUBRED_RED_N8N=""
 OLLAMA_BIND="127.0.0.1"
 OLLAMA_URL_HOST="127.0.0.1"
 VOLUMEN_N8N="ia-n8n-data"
@@ -536,6 +544,8 @@ TAILSCALE_INSTALADO_POR_SCRIPT='${TAILSCALE_INSTALADO_POR_SCRIPT:-0}'
 OLLAMA_TAILSCALE='${OPT_OLLAMA_TAILSCALE}'
 SIN_CORTAFUEGOS='${OPT_SIN_CORTAFUEGOS}'
 VOLUMEN_N8N='${VOLUMEN_N8N}'
+RED_N8N='${RED_N8N}'
+SUBRED_RED_N8N='${SUBRED_RED_N8N}'
 OLLAMA_BIND='${OLLAMA_BIND}'
 EOF
   chmod 600 "${F_ESTADO}"
@@ -1143,7 +1153,7 @@ decidir_bind_ollama() {
       confirmar "¿Seguro que quieres Ollama abierto a toda la red sin clave?" \
         || morir "Cancelado: activa el cortafuegos (quita --sin-cortafuegos) o arregla Docker."
     else
-      aviso "ufw limitará 11434 a la subred Docker (${SUBRED_DOCKER}) y Tailscale solo si se pidió."
+      aviso "ufw limitará 11434 a la subred de la red Docker de n8n y Tailscale solo si se pidió."
     fi
   fi
 }
@@ -1298,11 +1308,68 @@ detectar_bridge_docker() {
   log "Bridge Docker: ${IP_BRIDGE_DOCKER:-no detectado} (subred ${SUBRED_DOCKER})"
 }
 
+# Subred real de una red Docker (vacía si no existe o no se puede leer).
+subred_de_red_docker() {
+  local subred
+  subred="$(docker network inspect "$1" \
+    -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null || true)"
+  [[ "${subred}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ ]] || subred=""
+  printf '%s' "${subred}"
+}
+
+# Red explícita de n8n, creada ANTES que el contenedor (primera
+# instalación y re-ejecución): así su subred se conoce antes de levantar
+# nada y la regla ufw de Ollama se pone para la subred de la que de
+# verdad vendrá el tráfico. Si ya existe (re-ejecución o contenedor de
+# una versión anterior recreado por compose), se conserva tal cual.
+asegurar_red_n8n() {
+  command -v docker >/dev/null 2>&1 || return 0
+  if ! docker network inspect "${RED_N8N}" >/dev/null 2>&1; then
+    docker network create "${RED_N8N}" >/dev/null 2>&1 || true
+  fi
+  SUBRED_RED_N8N="$(subred_de_red_docker "${RED_N8N}")"
+  if [[ -n "${SUBRED_RED_N8N}" ]]; then
+    log "Red Docker de n8n: ${RED_N8N} (subred ${SUBRED_RED_N8N})"
+  else
+    aviso "No pude crear o leer la red Docker ${RED_N8N}; la regla ufw de Ollama se verificará tras levantar n8n."
+  fi
+}
+
+# Subred de la red en la que está DE VERDAD el contenedor ia-n8n ya
+# creado (cubre contenedores de versiones anteriores en la red por
+# defecto de Compose, p. ej. n8n_default en 172.18.0.0/16).
+detectar_subred_contenedor_n8n() {
+  command -v docker >/dev/null 2>&1 || return 0
+  local redes red subred
+  redes="$(docker inspect ia-n8n \
+    -f '{{range $nombre, $red := .NetworkSettings.Networks}}{{$nombre}} {{end}}' \
+    2>/dev/null || true)"
+  for red in ${redes}; do
+    subred="$(subred_de_red_docker "${red}")"
+    if [[ -n "${subred}" ]]; then
+      SUBRED_RED_N8N="${subred}"
+      log "Contenedor ia-n8n en la red ${red} (subred ${SUBRED_RED_N8N})"
+      return 0
+    fi
+  done
+}
+
+# Regla ufw de Ollama para la subred real de la red de n8n (idempotente:
+# ufw ignora duplicados). Sin cortafuegos no hay nada que asegurar.
+asegurar_regla_ollama_n8n() {
+  (( OPT_SIN_CORTAFUEGOS )) && return 0
+  command -v ufw >/dev/null 2>&1 || return 0
+  [[ -n "${SUBRED_RED_N8N}" ]] || return 0
+  ufw allow from "${SUBRED_RED_N8N}" to any port "${PUERTO_OLLAMA}" proto tcp comment 'ia-local' >/dev/null
+  log "Regla ufw de Ollama: ${PUERTO_OLLAMA} permitido desde la red de n8n (${SUBRED_RED_N8N})"
+}
+
 instalar_docker() {
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     log "Docker ya instalado: $(docker --version)"
     systemctl enable --now docker >/dev/null 2>&1 || true
     detectar_bridge_docker
+    asegurar_red_n8n
     return 0
   fi
   log "Instalando Docker Engine desde el repo oficial…"
@@ -1336,6 +1403,7 @@ EOF
   fi
   systemctl enable --now docker
   detectar_bridge_docker
+  asegurar_red_n8n
   # El usuario objetivo puede usar docker sin sudo (equivalente a root: ojo).
   if [[ "${USUARIO_OBJETIVO}" != "root" ]]; then
     usermod -aG docker "${USUARIO_OBJETIVO}" || true
@@ -1415,6 +1483,10 @@ EOF
 volumes:
   n8n_data:
     name: ${VOLUMEN_N8N}
+networks:
+  default:
+    name: ${RED_N8N}
+    external: true
 EOF
   } > "${DIR_N8N}/docker-compose.yml"
   # El compose puede llevar el hash del owner: solo root.
@@ -1429,6 +1501,7 @@ instalar_n8n() {
     [[ "${HASH_N8N_OWNER}" == \$2* ]] || morir "No pude generar el hash bcrypt de la clave de n8n."
     guardar_secretos
   fi
+  asegurar_red_n8n
   generar_compose_n8n "${IP_LAN}" "${IP_TAILSCALE:-}"
   local compose
   compose="$(comando_compose)"
@@ -1437,6 +1510,17 @@ instalar_n8n() {
   ( cd "${DIR_N8N}" && ${compose} pull -q && ${compose} up -d )
   # Healthcheck ya con el cortafuegos activo (se configura al principio).
   esperar_http "http://${IP_LAN}:${PUERTO_N8N}/healthz" "n8n"
+  # La regla ufw de Ollama debe cubrir la subred real del contenedor ya
+  # creado (no la del bridge): se detecta y se asegura aquí, y se
+  # comprueba la conexión n8n -> Ollama de verdad.
+  detectar_subred_contenedor_n8n
+  asegurar_regla_ollama_n8n
+  if docker exec ia-n8n wget -qO- --timeout=5 \
+       "http://host.docker.internal:${PUERTO_OLLAMA}/api/version" >/dev/null 2>&1; then
+    ok "n8n llega a Ollama (host.docker.internal:${PUERTO_OLLAMA})"
+  else
+    aviso "n8n NO llega a Ollama en host.docker.internal:${PUERTO_OLLAMA}: revisa que Ollama corre (systemctl status ollama) y la regla ufw desde ${SUBRED_RED_N8N:-la red de n8n}."
+  fi
   if [[ -n "${HASH_N8N_OWNER:-}" ]]; then
     ok "n8n: cuenta propietaria ${EMAIL_N8N_OWNER} creada con la clave pedida (sin pantalla de registro)."
   else
@@ -1580,24 +1664,33 @@ configurar_cortafuegos() {
   if [[ -n "${CLIENTE_SSH}" ]]; then
     ufw allow from "${CLIENTE_SSH}" to any port 22 proto tcp comment 'ia-local' >/dev/null
   fi
-  # Ollama: solo desde la subred concreta del bridge de Docker
-  # (contenedor n8n vía host-gateway), no desde todo 172.16.0.0/12.
+  # Ollama: solo desde la subred de la red Docker de n8n, no desde todo
+  # 172.16.0.0/12. En este punto Docker puede no estar instalado y la
+  # red de n8n aún no existir: se pone la del bridge como provisional y
+  # ajustar_regla_ollama_docker la corrige a la real tras crear la red
+  # (y se vuelve a asegurar tras levantar el contenedor).
   ufw allow from "${SUBRED_DOCKER}" to any port "${PUERTO_OLLAMA}" proto tcp comment 'ia-local' >/dev/null
   if (( OPT_OLLAMA_TAILSCALE )); then
     aviso "Ollama accesible vía Tailscale: cualquiera en tu tailnet puede usarlo sin clave."
   fi
   ufw --force enable >/dev/null
-  ok "ufw activo: 22/80/${PUERTO_N8N}/${PUERTO_OPENCODE} desde ${SUBRED_LAN} y tailscale0; ${PUERTO_OLLAMA} solo desde ${SUBRED_DOCKER}"
+  ok "ufw activo: 22/80/${PUERTO_N8N}/${PUERTO_OPENCODE} desde ${SUBRED_LAN} y tailscale0; ${PUERTO_OLLAMA} solo desde la red Docker de n8n"
 }
 
-# Tras instalar Docker, si su bridge no es el 172.17.0.0/16 por defecto,
-# corregir la regla de Ollama a la subred real.
+# Tras instalar Docker y crear la red de n8n, la regla de Ollama pasa a
+# la subred REAL de esa red (la provisional era la del bridge, de donde
+# no viene el tráfico del contenedor). La provisional se retira si no
+# coincide, para no dejar Ollama abierto a redes que no lo necesitan.
 ajustar_regla_ollama_docker() {
   (( OPT_SIN_CORTAFUEGOS )) && return 0
-  [[ "${SUBRED_DOCKER}" == "172.17.0.0/16" ]] && return 0
-  ufw delete allow from 172.17.0.0/16 to any port "${PUERTO_OLLAMA}" proto tcp >/dev/null 2>&1 || true
-  ufw allow from "${SUBRED_DOCKER}" to any port "${PUERTO_OLLAMA}" proto tcp comment 'ia-local' >/dev/null
-  log "Regla ufw de Ollama ajustada a la subred Docker real: ${SUBRED_DOCKER}"
+  asegurar_red_n8n
+  asegurar_regla_ollama_n8n
+  if [[ -n "${SUBRED_RED_N8N}" && "${SUBRED_DOCKER}" != "${SUBRED_RED_N8N}" ]]; then
+    ufw delete allow from "${SUBRED_DOCKER}" to any port "${PUERTO_OLLAMA}" proto tcp >/dev/null 2>&1 || true
+  fi
+  if [[ -n "${SUBRED_RED_N8N}" && "${SUBRED_RED_N8N}" != "172.17.0.0/16" ]]; then
+    ufw delete allow from 172.17.0.0/16 to any port "${PUERTO_OLLAMA}" proto tcp >/dev/null 2>&1 || true
+  fi
 }
 
 # ---------------------------------------------------------------- actualizador IP
@@ -1619,6 +1712,7 @@ DIR_ESTADO=/etc/ia-local
 . "${DIR_ESTADO}/secretos.env"
 SIN_CORTAFUEGOS="${SIN_CORTAFUEGOS:-0}"
 VOLUMEN_N8N="${VOLUMEN_N8N:-ia-n8n-data}"
+RED_N8N="${RED_N8N:-ia-n8n-net}"
 SUBRED_LAN="${SUBRED_LAN:-}"
 ruta="$(ip -4 route get 1.1.1.1 2>/dev/null || true)"
 IP_NUEVA="$(echo "${ruta}" | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -n1)"
@@ -1683,6 +1777,10 @@ EOF2
 volumes:
   n8n_data:
     name: ${VOLUMEN_N8N}
+networks:
+  default:
+    name: ${RED_N8N}
+    external: true
 EOF2
 } > /opt/ia-local/n8n/docker-compose.yml
 chmod 600 /opt/ia-local/n8n/docker-compose.yml
@@ -1692,6 +1790,16 @@ else COMPOSE=""; fi
 if [[ -z "${COMPOSE}" ]]; then
   logger -t ia-local "ERROR: sin docker compose; no actualizo estado ni URLs."
   exit 1
+fi
+# La red de n8n es externa: si no existe (p. ej. se borró a mano), se
+# crea y se asegura la regla ufw de Ollama para su subred real.
+if ! docker network inspect "${RED_N8N}" >/dev/null 2>&1; then
+  docker network create "${RED_N8N}" >/dev/null 2>&1 || true
+fi
+subred_red_n8n="$(docker network inspect "${RED_N8N}" -f '{{(index .IPAM.Config 0).Subnet}}' 2>/dev/null || true)"
+if [[ "${subred_red_n8n}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$ \
+      && "${SIN_CORTAFUEGOS}" != "1" ]] && command -v ufw >/dev/null 2>&1; then
+  ufw allow from "${subred_red_n8n}" to any port 11434 proto tcp comment 'ia-local' >/dev/null 2>&1 || true
 fi
 # Sin || true: si compose up falla, no se marca el cambio como hecho.
 if ! (cd /opt/ia-local/n8n && ${COMPOSE} up -d); then
@@ -1883,6 +1991,7 @@ echo "worker Messenger),"
     ( cd "${DIR_N8N}" && ${compose} down -v ) || true
   fi
   docker volume rm ia-n8n-data n8n_n8n_data n8n_data >/dev/null 2>&1 || true
+  docker network rm ia-n8n-net >/dev/null 2>&1 || true
   rm -rf /opt/ia-local
   # Servicios propios
   systemctl disable --now ia-local-actualizar-ip.timer ia-local-copia.timer \
