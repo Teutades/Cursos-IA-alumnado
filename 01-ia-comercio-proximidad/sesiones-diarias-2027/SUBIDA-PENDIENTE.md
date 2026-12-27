@@ -1,17 +1,18 @@
-# Subida realizada del ZIP del alumnado (binario)
+# Subida pendiente del ZIP con logotipos (binario)
 
-El paquete de sesiones diarias 2027 para el alumnado ya está subido por la
-web de GitHub a esta misma carpeta y verificado en destino:
+Versión regenerada el 27/12/2026 con los logotipos originales de Bizkaia
+(izquierda) y CECOBI (derecha) en todos los documentos: mapas mentales,
+presentaciones, material didáctico y práctico, soluciones, exámenes y
+calendario. Sustituye al ZIP anterior sin logotipos ya subido a esta carpeta.
+
+La vía MCP de GitHub (`push_files`) solo admite texto UTF-8, así que el ZIP
+queda pendiente de subida por la web de GitHub a esta misma carpeta:
 
 - Archivo: `sesiones-diarias-ia-comercio-2027-alumnado.zip`
 - Destino: `01-ia-comercio-proximidad/sesiones-diarias-2027/sesiones-diarias-ia-comercio-2027-alumnado.zip`
-- Repositorio: `Teutades/Cursos-IA-alumnado` (público, rama `main`)
-- Commit de subida: `ccacde2`
-- Tamaño: 3656329 bytes
-- SHA-256: `3dc073a7bca47f4d8105dbe170a9fc36e938e1d484ce484b08322e78378dc315`
-- Contenido: 297 archivos del alumnado (72 sesiones sin material interno,
-  5 exámenes sin respuestas, calendario PDF/XLSX, README e índice).
-  Verificado: 0 rutas internas en el ZIP.
+- Repositorio: `Teutades/Cursos-IA-alumnado (público, rama `main`)`
+- Tamaño: 10339675 bytes
+- SHA-256: `24768eaa5b60c85f5781f55a22ebb48b055790f680189a0c260b271d8b25f122`
+- Contenido: 297 archivos solo del alumnado: sin carpetas de profesor, sin soluciones y sin notas del orador en las presentaciones (verificado).
 
-Copia también en el registro privado `Teutades/Inventos`, carpeta
-`07-binarios/` (commit `4909684`). No borrar versiones anteriores.
+Al subirlo por web, verificar tamaño en destino y actualizar esta nota.

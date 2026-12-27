@@ -79,6 +79,6 @@ cd sesiones-diarias-2027
 .venv/bin/python scripts/generar.py --sesion 12   # solo una sesión (y calendario/índice)
 ```
 
-La cabecera lleva el texto «Bizkaia | CECOBI» y el código del curso. Si se
-colocan los logotipos reales como `datos/logo-bizkaia.png` y
-`datos/logo-cecobi.png`, el generador los usará en la cabecera de los PDF.
+La cabecera lleva los logotipos originales de Bizkaia (izquierda) y CECOBI
+(derecha), extraídos del libro del alumnado sin deformar, en todos los PDF,
+mapas mentales, presentaciones y el calendario Excel.
