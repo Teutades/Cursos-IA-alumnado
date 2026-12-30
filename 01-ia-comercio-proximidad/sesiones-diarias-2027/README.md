@@ -82,3 +82,22 @@ cd sesiones-diarias-2027
 La cabecera lleva los logotipos originales de Bizkaia (izquierda) y CECOBI
 (derecha), extraídos del libro del alumnado sin deformar, en todos los PDF,
 mapas mentales, presentaciones y el calendario Excel.
+
+## Descarga en GitHub y comprobación de enlaces
+
+En GitHub los documentos de este paquete se descargan en el ZIP
+[sesiones-diarias-ia-comercio-2027-alumnado.zip](sesiones-diarias-ia-comercio-2027-alumnado.zip); los ficheros sueltos no están subidos uno a uno,
+así que el [índice maestro](INDICE-MAESTRO.md) enlaza cada documento a ese
+ZIP. Al extraerlo, cada documento queda en su ruta de la tabla.
+
+Para que no vuelva a haber enlaces rotos, antes de subir una versión nueva
+ejecuta el comprobador sobre la copia local que se va a subir:
+
+```bash
+python3 comprobar-enlaces.py <directorio-del-repositorio>
+```
+
+[comprobar-enlaces.py](comprobar-enlaces.py) recorre todos los Markdown,
+verifica que cada enlace relativo exista en el árbol y sale con error si
+alguno apunta a un fichero que solo va dentro de un ZIP o que no se ha
+subido. No subir si marca enlaces rotos.
